@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#2f6f5e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="가계부">
+<meta name="robots" content="noindex">
+<title>우리집 가계부</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1f2328;--sub:#6b7280;--line:#e7e3da;--pri:#2f6f5e;--pri-w:#e3efe9;--bad:#c0392b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;background:var(--bg);color:var(--ink);font-size:16px;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;-webkit-tap-highlight-color:transparent}
+.box{width:100%;max-width:360px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:28px 22px;text-align:center}
+.logo{width:56px;height:56px;border-radius:16px;background:var(--pri-w);color:var(--pri);font-size:28px;display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
+h1{font-size:20px;margin-bottom:6px}
+.sub{color:var(--sub);font-size:14px;line-height:1.5;margin-bottom:20px}
+.row{position:relative}
+input{width:100%;font:inherit;font-size:17px;padding:14px 64px 14px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;outline:none}
+input:focus{border-color:var(--pri)}
+.eye{position:absolute;right:6px;top:6px;bottom:6px;border:0;background:var(--pri-w);color:var(--pri);border-radius:9px;padding:0 12px;font:inherit;font-size:13px;font-weight:700}
+.go{width:100%;margin-top:12px;border:0;border-radius:12px;background:var(--pri);color:#fff;font:inherit;font-size:17px;font-weight:700;padding:15px}
+.go:disabled{opacity:.6}
+.msg{min-height:22px;margin-top:12px;font-size:14px;color:var(--bad);line-height:1.5}
+.load{color:var(--sub);font-size:15px}
+.spin{width:28px;height:28px;border:3px solid var(--pri-w);border-top-color:var(--pri);border-radius:50%;margin:0 auto 12px;animation:r .8s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="box">
+  <div id="loading">
+    <div class="spin"></div>
+    <p class="load">가계부를 불러오는 중이에요…</p>
+  </div>
+  <form id="login" class="hide" autocomplete="on">
+    <div class="logo">₩</div>
+    <h1>우리집 가계부</h1>
+    <p class="sub">가족 비밀번호를 넣어 주세요.<br>이 휴대폰에서는 처음 한 번만 넣으면 돼요.</p>
+    <input type="text" name="username" value="우리집 가계부" autocomplete="username" hidden>
+    <div class="row">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required>
+      <button type="button" class="eye" id="eye">보기</button>
+    </div>
+    <button class="go" id="go" type="submit">열기</button>
+    <p class="msg" id="msg" role="alert"></p>
+  </form>
+</div>
+<script>
+(function () {
+  // 데이터 통로 (Apps Script 웹앱, 버전 19 배포)
+  var API = 'https://script.google.com/macros/s/AKfycbzg9UgSfX3rbTAzMWHel69S2g1GSjarE0aa7bvVZem_QzYaijW_HpezZ40YgqtEVV-fcg/exec';
+  var LS = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+    del: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  var ERR = {
+    WRONG_PASSWORD: '비밀번호가 맞지 않아요. 다시 넣어 주세요.',
+    NO_PASSWORD_SET: '아직 가족 비밀번호가 정해지지 않았어요.',
+    LOCKED: '여러 번 틀려서 10분 동안 잠겼어요. 잠시 뒤에 다시 해 주세요.'
+  };
+
+  function ask(text) {
+    $('loading').className = 'hide';
+    $('login').className = '';
+    $('msg').textContent = text || '';
+    $('go').disabled = false;
+  }
+
+  // 받은 가계부 화면으로 이 페이지를 통째로 바꿔요 (구글 틀(iframe) 없이 바로 열림)
+  function show(html) {
+    var head = '<script>window.GAGYEBU_API=' + JSON.stringify(API) + ';<\/script>' +
+      '<meta name="theme-color" content="#2f6f5e"><meta name="mobile-web-app-capable" content="yes">' +
+      '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="가계부">';
+    html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + head; }) : head + html;
+    document.open();
+    document.write(html);
+    document.close();
+  }
+
+  function open(pw) {
+    return fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: '__ui', pw: pw })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.ok) { LS.set('gagyebu_pw', pw); show(j.html); return; }
+      if (j.error !== 'LOCKED') LS.del('gagyebu_pw');
+      ask(ERR[j.error] || ('문제가 생겼어요: ' + j.error));
+    }).catch(function () {
+      ask('인터넷 연결을 확인하고 다시 눌러 주세요.');
+      if (pw) $('pw').value = pw;
+    });
+  }
+
+  $('eye').addEventListener('click', function () {
+    var i = $('pw'); i.type = i.type === 'password' ? 'text' : 'password';
+    this.textContent = i.type === 'password' ? '보기' : '숨기기';
+  });
+  $('login').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pw = $('pw').value.trim();
+    if (!pw) return;
+    $('pw').blur();
+    $('go').disabled = true;
+    $('msg').textContent = '';
+    open(pw);
+  });
+
+  var saved = LS.get('gagyebu_pw');
+  if (saved) open(saved); else ask();
+})();
+</script>
+</body>
+</html>
